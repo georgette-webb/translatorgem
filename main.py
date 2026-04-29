@@ -115,44 +115,59 @@ async def run_diarized(cfg: AppConfig) -> None:
 
 
 async def run_live(cfg: AppConfig) -> None:
-    """Gemini Live handles the audio loop; diarized recorder runs alongside."""
-    mic = MicrophoneIngest(cfg.audio)
-    transcriber = DiarizedTranscriber(cfg.whisper, cfg.diarization, cfg.hf_token)
-    translator = GeminiTranslator(cfg.gemini)
-    recorder = SessionRecorder(cfg.storage, cfg.audio.sample_rate)
-    live = GeminiLiveSpeechToSpeech(cfg.gemini)
+    """Gemini Live owns the mic and the speaker. We persist transcripts via
+    the Live API's input/output transcription instead of running a parallel
+    diarization branch -- a single InputStream cannot be opened twice."""
+    import time
+    from translator import TranslatedSegment
 
-    await mic.start()
+    recorder = SessionRecorder(cfg.storage, cfg.gemini.live_input_rate)
+    t0 = time.monotonic()
+
+    def write_chunk(pcm: bytes) -> None:
+        recorder.write_pcm16(pcm)
+
+    def write_transcript(channel: str, text: str) -> None:
+        if not text.strip():
+            return
+        now = time.monotonic() - t0
+        if channel == "input":
+            seg = TranslatedSegment(
+                speaker="User",
+                original=text.strip(),
+                translation="",
+                source_language=None,
+                target_language=cfg.gemini.target_language,
+                start=now, end=now,
+            )
+        else:
+            seg = TranslatedSegment(
+                speaker="Gemini",
+                original="",
+                translation=text.strip(),
+                source_language=None,
+                target_language=cfg.gemini.target_language,
+                start=now, end=now,
+            )
+        recorder.write_segment(seg)
+
+    live = GeminiLiveSpeechToSpeech(
+        cfg.gemini,
+        on_audio_chunk=write_chunk,
+        on_transcript=write_transcript,
+    )
+
     print(f"[session] writing to {recorder.session_dir}")
     print(f"[session] live S2S mode -> {cfg.gemini.target_language}")
+    print("[session] sessions are capped at "
+          f"{cfg.gemini.live_session_seconds // 60} min; reconnect if needed.")
 
-    async def record_loop() -> None:
-        async for window in mic.windows():
-            recorder.write_audio(window)
-            try:
-                segments = await transcriber.process(window)
-            except Exception as exc:  # noqa: BLE001
-                print(f"[diar] {exc}")
-                continue
-            for seg in segments:
-                tr = await translator.translate(seg)
-                await recorder.write_segment_async(tr)
-                print(
-                    f"[{tr.start:7.2f}s] {tr.speaker}: {tr.original} "
-                    f"-> {tr.translation}"
-                )
-
-    rec_task = asyncio.create_task(record_loop())
-    live_task = asyncio.create_task(live.run())
     try:
-        await asyncio.gather(rec_task, live_task)
+        await live.run()
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     finally:
         live.stop()
-        rec_task.cancel()
-        live_task.cancel()
-        await mic.stop()
         recorder.close()
         print(f"[session] saved to {recorder.session_dir}")
 

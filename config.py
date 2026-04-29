@@ -41,12 +41,19 @@ class DiarizationConfig:
 @dataclass(frozen=True)
 class GeminiConfig:
     api_key: str = field(default_factory=lambda: os.environ.get("GOOGLE_API_KEY", ""))
-    text_model: str = "gemini-3.1-flash"
-    live_model: str = "gemini-3.1-flash-live"
+    # Text translation model -- the non-live Gemini 3 Flash Preview.
+    # See https://ai.google.dev/gemini-api/docs/models
+    text_model: str = "gemini-3-flash-preview"
+    # Live (audio-to-audio) model.
+    # See https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-live-preview
+    live_model: str = "gemini-3.1-flash-live-preview"
     target_language: str = "Spanish"
     # Live API I/O sample rates (input mono PCM 16-bit LE)
     live_input_rate: int = 16_000
     live_output_rate: int = 24_000
+    # Audio-only session ceiling per the Live API capabilities guide; we log
+    # when we approach it so the operator can plan a reconnect.
+    live_session_seconds: int = 15 * 60
 
 
 @dataclass(frozen=True)

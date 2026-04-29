@@ -71,6 +71,17 @@ class SessionRecorder:
             self._wav.writeframes((slice_ * 32767).astype(np.int16).tobytes())
             self._last_wav_end = window.end_time
 
+    def write_pcm16(self, pcm_bytes: bytes) -> None:
+        """Append raw 16-bit little-endian mono PCM to the WAV file.
+
+        Used by `--mode live`, where Gemini's mic capture skips the windowed
+        AudioWindow path and we just want every frame on disk.
+        """
+        if not pcm_bytes:
+            return
+        with self._wav_lock:
+            self._wav.writeframes(pcm_bytes)
+
     # -- transcript / translation --
     def write_segment(self, seg: TranslatedSegment) -> None:
         record = {
