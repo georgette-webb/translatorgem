@@ -113,6 +113,21 @@ sqlite3 sessions/20260429-014532/session.sqlite \
        from segments order by start_seconds;'
 ```
 
+Or use the bundled `sessions_cli.py` browser, which reads the same SQLite
+files and needs no extra dependencies:
+
+```bash
+python sessions_cli.py list                       # one row per session
+python sessions_cli.py show 20260429              # accepts unique prefixes
+python sessions_cli.py search "thank you"        # case-insensitive across all sessions
+python sessions_cli.py export 20260429 --format md > out.md
+python sessions_cli.py export 20260429 --format srt -o out.srt
+python sessions_cli.py stats                      # totals across the archive
+```
+
+`export` formats: `md`, `txt`, `srt`, `html`. `--no-color` is honoured, as is
+the `NO_COLOR` env var.
+
 ## File map
 
 | File | Responsibility |
@@ -125,6 +140,7 @@ sqlite3 sessions/20260429-014532/session.sqlite \
 | `live_gemini.py` | `GeminiLiveSpeechToSpeech` — opens `client.aio.live.connect()`, streams 16 kHz int16 PCM via `send_realtime_input(audio=Blob(...))`, plays 24 kHz int16 model audio out. Surfaces `input_transcription`, `output_transcription`, and `interrupted`. |
 | `recorder.py` | `SessionRecorder` — per-session dir with overlap-aware mono `session.wav`, `transcript.jsonl`, and indexed `session.sqlite`. All writes are thread-safe. |
 | `main.py` | asyncio orchestrator + CLI. Wires the modules into either pipeline and handles `SIGINT` for graceful shutdown. |
+| `sessions_cli.py` | Read-side CLI for the on-disk archive: `list`, `show`, `search`, `export` (md/txt/srt/html), and `stats`. Uses only the stdlib so it runs without the ASR/TTS deps. |
 
 ## Models and limits
 
