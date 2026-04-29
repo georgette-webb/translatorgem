@@ -1,0 +1,20 @@
+# Audio I/O
+sounddevice>=0.4.6
+soundfile>=0.12.1
+numpy>=1.24
+scipy>=1.11
+
+# ASR + Diarization
+faster-whisper>=1.0.3
+pyannote.audio>=3.3.0
+torch>=2.2
+torchaudio>=2.2
+
+# Gemini (text + Live API for speech-to-speech)
+google-genai>=0.8.0
+
+# TTS fallback (used when Gemini Live is not the output path)
+edge-tts>=6.1.10
+
+# Utilities
+python-dotenv>=1.0.1
